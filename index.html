@@ -1,137 +1,62 @@
 <!doctype html>
-<html lang="id">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17365d">
-<title>IWAKA CLOUD POS - Camera Scanner</title>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17365d"><title>IWAKA CLOUD POS - Camera Scanner</title>
 <style>
-:root{font-family:Arial,Helvetica,sans-serif;color:#17365d;background:#eef3f9}
-*{box-sizing:border-box}body{margin:0;padding:16px;min-height:100vh;display:flex;align-items:center;justify-content:center}
+:root{font-family:Arial,Helvetica,sans-serif;color:#17365d;background:#eef3f9}*{box-sizing:border-box}
+body{margin:0;padding:16px;min-height:100vh;display:flex;align-items:center;justify-content:center}
 .card{width:min(100%,560px);background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 12px 35px #17365d22}
 header{background:#17365d;color:#fff;padding:20px 22px}header h1{font-size:20px;margin:0 0 5px}header p{font-size:12px;margin:0;color:#dbeafe}
 main{padding:18px}.status{font-size:14px;line-height:1.5;margin:0 0 12px;color:#475569}
 video{width:100%;max-height:62vh;min-height:230px;object-fit:cover;background:#111;border-radius:10px;display:block}
 .controls{display:flex;gap:9px;margin-top:12px}button,select{font-size:14px;border-radius:8px;padding:12px;border:1px solid #cbd5e1}
-button{background:#2457d6;color:white;border:0;font-weight:bold;flex:1}button.secondary{background:#64748b}button:disabled{opacity:.55}
-select{width:100%;margin-top:10px;background:#fff;color:#17365d}
+button{background:#2457d6;color:white;border:0;font-weight:bold;flex:1}button.secondary{background:#64748b}
+button:disabled{opacity:.55}select{width:100%;margin-top:10px;background:#fff;color:#17365d}
 .help{font-size:12px;line-height:1.5;color:#64748b;margin:14px 0 0}
 .result{padding:12px;background:#ecfdf3;color:#166534;border-radius:8px;font-weight:bold;word-break:break-all;display:none;margin-top:12px}
-</style>
-</head>
-<body>
-<div class="card">
-<header><h1>IWAKA CLOUD POS</h1><p>CAMERA BARCODE SCANNER</p></header>
-<main>
-<p class="status" id="status">Menyiapkan scanner kamera...</p>
-<video id="preview" autoplay muted playsinline></video>
+</style></head><body>
+<div class="card"><header><h1>IWAKA CLOUD POS</h1><p>CAMERA BARCODE SCANNER</p></header><main>
+<p class="status" id="status">Menyiapkan scanner kamera...</p><video id="preview" autoplay muted playsinline></video>
 <select id="cameraSelect" aria-label="Pilih kamera" hidden></select>
-<div class="controls">
-<button id="startBtn" type="button">MULAI SCAN</button>
-<button id="closeBtn" class="secondary" type="button">TUTUP</button>
-</div>
+<div class="controls"><button id="startBtn" type="button">MULAI SCAN</button><button id="closeBtn" class="secondary" type="button">TUTUP</button></div>
 <div class="result" id="result"></div>
 <p class="help">Izinkan akses kamera saat diminta. Gunakan kamera belakang dan arahkan ke barcode dengan pencahayaan cukup. Halaman ini perlu dibuka melalui HTTPS.</p>
-</main>
-</div>
+</main></div>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js"></script>
 <script>
 (function(){
-  'use strict';
-  const EXPECTED_PARENT_ORIGIN = 'https://script.google.com';
-  const params = new URLSearchParams(location.search);
-  const session = params.get('session') || '';
-  const statusEl = document.getElementById('status');
-  const video = document.getElementById('preview');
-  const select = document.getElementById('cameraSelect');
-  const startBtn = document.getElementById('startBtn');
-  const closeBtn = document.getElementById('closeBtn');
-  const resultEl = document.getElementById('result');
-  let reader = null, controls = null, busy = false;
-
-  function status(message){ statusEl.textContent = message; }
-  function stop(){
-    try { if(controls && controls.stop) controls.stop(); } catch(e){}
-    controls = null;
-    try { if(video.srcObject) video.srcObject.getTracks().forEach(t=>t.stop()); } catch(e){}
-    video.srcObject = null;
-  }
-  function closePage(){
-    stop();
-    if(window.opener) window.close();
-    else status('Scanner ditutup. Anda dapat kembali ke tab Cloud POS.');
-  }
-  function sendBarcode(code, format){
-    if(!window.opener || window.opener.closed){
-      status('Tab Cloud POS tidak ditemukan. Tutup scanner dan buka kembali dari tombol kamera POS.');
-      return;
-    }
-    window.opener.postMessage({
-      type:'IWAKA_CLOUD_POS_BARCODE',
-      session:session,
-      barcode:String(code),
-      format:String(format || '')
-    }, EXPECTED_PARENT_ORIGIN);
-    resultEl.style.display='block';
-    resultEl.textContent='Barcode terbaca: '+code;
-    status('Barcode berhasil dikirim ke Cloud POS.');
-    stop();
-    startBtn.disabled=false;
-    startBtn.textContent='SCAN LAGI';
-    setTimeout(()=>{ try{window.close();}catch(e){} },700);
-  }
-  async function loadCameras(){
-    try{
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const cams = devices.filter(d=>d.kind==='videoinput');
-      select.innerHTML='';
-      cams.forEach((cam,i)=>{
-        const opt=document.createElement('option');
-        opt.value=cam.deviceId;
-        opt.textContent=cam.label || ('Kamera '+(i+1));
-        select.appendChild(opt);
-      });
-      select.hidden=cams.length<2;
-      const back=cams.find(c=>/back|rear|environment|belakang/i.test(c.label));
-      if(back) select.value=back.deviceId;
-    }catch(e){}
-  }
-  async function start(){
-    if(busy) return;
-    busy=true; startBtn.disabled=true; resultEl.style.display='none';
-    stop();
-    try{
-      if(!window.isSecureContext) throw new Error('Halaman scanner harus dibuka melalui HTTPS.');
-      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Browser tidak menyediakan akses kamera. Gunakan Chrome/Safari versi terbaru.');
-      if(!window.ZXingBrowser || !ZXingBrowser.BrowserMultiFormatReader) throw new Error('Library scanner gagal dimuat. Periksa koneksi internet.');
-      // Trigger browser permission on this top-level HTTPS page.
-      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
-      stream.getTracks().forEach(t=>t.stop());
-      await loadCameras();
-      reader=new ZXingBrowser.BrowserMultiFormatReader();
-      const deviceId=select.value || undefined;
-      status('Kamera aktif. Arahkan ke barcode...');
-      controls=await reader.decodeFromVideoDevice(deviceId,video,(result,err)=>{
-        if(result) sendBarcode(result.getText(),result.getBarcodeFormat());
-      });
-      startBtn.textContent='SCANNING...';
-    }catch(e){
-      stop();
-      const name=e && e.name ? e.name : '';
-      if(name==='NotAllowedError'||name==='PermissionDeniedError') status('Izin kamera ditolak. Izinkan Camera/Kamera pada pengaturan situs browser, lalu coba lagi.');
-      else if(name==='NotFoundError'||name==='DevicesNotFoundError') status('Kamera tidak ditemukan pada perangkat ini.');
-      else status('Tidak dapat membuka kamera: '+(e.message||String(e)));
-      startBtn.disabled=false;
-    }finally{busy=false;}
-  }
-  startBtn.addEventListener('click',start);
-  closeBtn.addEventListener('click',closePage);
-  select.addEventListener('change',start);
-  window.addEventListener('beforeunload',stop);
-  if(!window.opener) status('Buka halaman ini dari tombol kamera pada IWAKA CLOUD POS agar hasil scan dapat dikirim kembali.');
-  else if(!session) status('Sesi scanner tidak lengkap. Tutup lalu buka kembali dari Cloud POS.');
-  else status('Siap. Tekan MULAI SCAN dan izinkan akses kamera.');
+'use strict';
+const q=new URLSearchParams(location.search),session=q.get('session')||'',parentOrigin=q.get('parentOrigin')||'';
+const statusEl=document.getElementById('status'),video=document.getElementById('preview'),select=document.getElementById('cameraSelect');
+const startBtn=document.getElementById('startBtn'),closeBtn=document.getElementById('closeBtn'),resultEl=document.getElementById('result');
+let controls=null,busy=false,sent=false;
+function status(s){statusEl.textContent=s;}
+function stop(){try{if(controls&&controls.stop)controls.stop();}catch(e){}controls=null;try{if(video.srcObject)video.srcObject.getTracks().forEach(t=>t.stop());}catch(e){}video.srcObject=null;}
+function closePage(){stop();if(window.opener)window.close();else status('Scanner ditutup. Kembali ke tab Cloud POS.');}
+function sendBarcode(code,format){
+ if(sent)return;
+ if(!window.opener||window.opener.closed){status('Tab Cloud POS tidak ditemukan. Buka scanner dari tombol kamera POS.');return;}
+ if(!session||!/^https:\/\/(script\.google\.com|[a-z0-9-]+-script\.googleusercontent\.com)$/i.test(parentOrigin)){status('Sesi atau alamat Cloud POS tidak valid. Buka ulang dari tombol kamera POS.');return;}
+ sent=true;window.opener.postMessage({type:'IWAKA_CLOUD_POS_BARCODE',session:session,barcode:String(code),format:String(format||'')},parentOrigin);
+ resultEl.style.display='block';resultEl.textContent='Barcode terbaca: '+code;status('Barcode dikirim ke Cloud POS. Kembali ke tab kasir...');
+ stop();startBtn.disabled=false;startBtn.textContent='SCAN LAGI';setTimeout(()=>{try{window.close();}catch(e){}},900);
+}
+async function loadCameras(){try{const ds=await navigator.mediaDevices.enumerateDevices(),cams=ds.filter(d=>d.kind==='videoinput');select.innerHTML='';cams.forEach((c,i)=>{const o=document.createElement('option');o.value=c.deviceId;o.textContent=c.label||('Kamera '+(i+1));select.appendChild(o);});select.hidden=cams.length<2;const back=cams.find(c=>/back|rear|environment|belakang/i.test(c.label));if(back)select.value=back.deviceId;}catch(e){}}
+async function start(){
+ if(busy)return;if(!window.opener||!session||!parentOrigin){status('Buka scanner melalui tombol kamera IWAKA CLOUD POS.');return;}
+ busy=true;sent=false;startBtn.disabled=true;resultEl.style.display='none';stop();
+ try{
+  if(!window.isSecureContext)throw Error('Halaman scanner harus menggunakan HTTPS.');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('Browser tidak mendukung kamera. Gunakan Chrome atau Safari terbaru.');
+  if(!window.ZXingBrowser||!ZXingBrowser.BrowserMultiFormatReader)throw Error('Library barcode gagal dimuat. Periksa koneksi internet.');
+  await loadCameras();const reader=new ZXingBrowser.BrowserMultiFormatReader(),deviceId=select.value||undefined;
+  status('Kamera aktif. Arahkan ke barcode...');
+  controls=await reader.decodeFromVideoDevice(deviceId,video,(result)=>{if(result)sendBarcode(result.getText(),result.getBarcodeFormat());});
+  startBtn.textContent='SCANNING...';
+ }catch(e){stop();const n=e&&e.name||'';if(n==='NotAllowedError'||n==='PermissionDeniedError')status('Izin kamera ditolak. Izinkan kamera pada pengaturan browser.');else if(n==='NotFoundError'||n==='DevicesNotFoundError')status('Kamera tidak ditemukan.');else status('Tidak dapat membuka kamera: '+(e.message||String(e)));startBtn.disabled=false;}
+ finally{busy=false;}
+}
+startBtn.addEventListener('click',start);closeBtn.addEventListener('click',closePage);select.addEventListener('change',start);window.addEventListener('beforeunload',stop);
+if(!window.opener||!session||!parentOrigin)status('Buka scanner melalui tombol kamera di IWAKA CLOUD POS agar barcode dapat dikirim kembali.');else status('Siap. Tekan MULAI SCAN dan izinkan akses kamera.');
 })();
-</script>
-</body>
-</html>
+</script></body></html>
