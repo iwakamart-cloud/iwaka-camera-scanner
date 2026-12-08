@@ -49,7 +49,18 @@ async function start(){
   if(!window.isSecureContext)throw Error('Halaman scanner harus menggunakan HTTPS.');
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('Browser tidak mendukung kamera. Gunakan Chrome atau Safari terbaru.');
   if(!window.ZXingBrowser||!ZXingBrowser.BrowserMultiFormatReader)throw Error('Library barcode gagal dimuat. Periksa koneksi internet.');
-  await loadCameras();const reader=new ZXingBrowser.BrowserMultiFormatReader(),deviceId=select.value||undefined;
+  await loadCameras();
+  // Optimasi kecepatan: batasi decoder pada format barcode retail yang umum.
+  const hints=new Map();
+  const formats=ZXingBrowser.BarcodeFormat;
+  const decodeHints=ZXingBrowser.DecodeHintType;
+  if(formats&&decodeHints&&decodeHints.POSSIBLE_FORMATS){
+   hints.set(decodeHints.POSSIBLE_FORMATS,[formats.EAN_13,formats.EAN_8,formats.UPC_A,formats.UPC_E,formats.CODE_128,formats.CODE_39,formats.ITF].filter(Boolean));
+  }
+  const reader=new ZXingBrowser.BrowserMultiFormatReader(hints);
+  // Default ZXing cukup lambat untuk kasir; percepat jeda antar percobaan decode.
+  reader.timeBetweenDecodingAttempts=100;
+  const deviceId=select.value||undefined;
   status('Kamera aktif. Arahkan ke barcode...');
   controls=await reader.decodeFromVideoDevice(deviceId,video,(result)=>{if(result)sendBarcode(result.getText(),result.getBarcodeFormat());});
   startBtn.textContent='SCANNING...';
